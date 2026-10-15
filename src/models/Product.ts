@@ -102,6 +102,8 @@ const ProductSchema = new Schema<IProduct, ProductModel>(
     isActive: { type: Boolean, default: true, index: true },
     isSoldOut: { type: Boolean, default: false },
     showSizeGuide: { type: Boolean, default: false },
+    // Admin set position on the storefront. Lower comes first, ties fall back to newest.
+    displayOrder: { type: Number, default: 0, index: true },
   },
   {
     timestamps: true,

@@ -19,6 +19,7 @@ import {
   validateAddProductImage,
   validateRemoveProductImage,
   validateReorderImages,
+  validateReorderProducts,
 } from '../validations/product.validation'
 import {
   validateAdminOrderIdParam,
@@ -90,6 +91,8 @@ router.get('/customers/:id', validateCustomerIdParam, adminController.adminGetCu
 
 // ── Products ──────────────────────────────────────────────────────
 router.get('/products', validateListProducts, productController.adminListProducts)
+// Before /products/:slug so "order" is never read as a slug.
+router.put('/products/order', validateReorderProducts, productController.reorderProducts)
 router.get('/products/:slug', validateProductSlugParam, productController.adminGetProductBySlug)
 router.post('/products', validateCreateProduct, productController.createProduct)
 router.put('/products/:slug', validateUpdateProduct, productController.updateProduct)

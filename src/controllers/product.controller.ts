@@ -142,6 +142,15 @@ export const removeProductImage: ExpressFunction<
 }
 
 /* ── Admin: reorder images ────────────────────────────────────────── */
+/* ── PUT /admin/products/order ── (admin) */
+export const reorderProducts: ExpressFunction<{ slugs: string[] }> = async (req, res, next) => {
+  try {
+    sendResponse(res, await service.reorderProductsService(req.body.slugs))
+  } catch (error) {
+    next(error)
+  }
+}
+
 export const reorderProductImages: ExpressFunction<
   { orderedImageIds: string[] },
   { slug: string }

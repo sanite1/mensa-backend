@@ -40,8 +40,35 @@ function buildSort(query: ListProductsQuery): Record<string, SortOrder> {
       return { createdAt: -1 }
     case 'featured':
     default:
-      return { createdAt: -1 }
+      // The admin's arrangement. Products never positioned share 0 and
+      // fall back to newest first among themselves.
+      return { displayOrder: 1, createdAt: -1 }
   }
+}
+
+/* ─── Admin: reorder the storefront ─────────────────────────────────── */
+/** Writes displayOrder 0..n for the given slugs in one round trip. Slugs
+ *  not in the list keep their old position, so a filtered admin view can
+ *  still reorder the products it shows. */
+export const reorderProductsService = async (
+  orderedSlugs: string[],
+): Promise<ApiResponse<{ updated: number }>> => {
+  const slugs = orderedSlugs.map((s) => s.toLowerCase().trim()).filter(Boolean)
+  if (new Set(slugs).size !== slugs.length) {
+    throw new ApiError(422, 'Each product can only appear once in the order.')
+  }
+  const found = await Product.countDocuments({ slug: { $in: slugs } })
+  if (found !== slugs.length) {
+    throw new ApiError(422, 'One of the products in the order no longer exists.')
+  }
+  if (slugs.length === 0) return new ApiResponse(200, 'Order saved.', { updated: 0 })
+
+  const result = await Product.bulkWrite(
+    slugs.map((slug, index) => ({
+      updateOne: { filter: { slug }, update: { $set: { displayOrder: index } } },
+    })),
+  )
+  return new ApiResponse(200, 'Order saved.', { updated: result.modifiedCount })
 }
 
 function assertUniqueSkus(variants: { sku: string }[]): void {

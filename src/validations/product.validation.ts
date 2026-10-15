@@ -90,6 +90,18 @@ export const validateListProducts = validate({
   }),
 })
 
+// ── PUT /admin/products/order ─────────────────────────────────────────
+export const validateReorderProducts = validate({
+  body: Joi.object({
+    slugs: Joi.array()
+      .items(Joi.string().trim().lowercase().min(1).max(160))
+      .min(1)
+      .max(500)
+      .required()
+      .messages({ 'array.min': 'Send at least one product.' }),
+  }),
+})
+
 // ── Slug param (for get / update / delete) ────────────────────────────
 export const validateProductSlugParam = validate({
   params: Joi.object({

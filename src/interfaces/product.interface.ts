@@ -89,6 +89,8 @@ export interface IProduct {
   isSoldOut: boolean
   /** When true the PDP renders a "Size guide" link opening the pants size chart dialog, admin opts in per product. */
   showSizeGuide: boolean
+  /** Admin set storefront position, lower first. 0 for never positioned. */
+  displayOrder: number
   createdAt: Date
   updatedAt: Date
 }
