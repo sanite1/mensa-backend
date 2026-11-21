@@ -20,10 +20,18 @@ function registerPartials(): void {
 }
 registerPartials()
 
+// Compiled once per instance. Re-reading and re-compiling the template on
+// every email was wasted work, the files never change at runtime.
+const compiledTemplates = new Map<string, HandlebarsTemplateDelegate>()
+
 function compile(templateName: string, data: Record<string, unknown>): string {
-  const filePath = path.join(TEMPLATES_DIR, `${templateName}.handlebars`)
-  const source = fs.readFileSync(filePath, 'utf-8')
-  return Handlebars.compile(source)(data)
+  let template = compiledTemplates.get(templateName)
+  if (!template) {
+    const filePath = path.join(TEMPLATES_DIR, `${templateName}.handlebars`)
+    template = Handlebars.compile(fs.readFileSync(filePath, 'utf-8'))
+    compiledTemplates.set(templateName, template)
+  }
+  return template(data)
 }
 
 export async function sendMail(opts: {

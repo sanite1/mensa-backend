@@ -18,7 +18,7 @@ async function seed() {
   }
 
   await mongoose.connect(uri)
-  const hash = await bcrypt.hash(password, 12)
+  const hash = await bcrypt.hash(password, 10)
   const normalisedEmail = email.toLowerCase().trim()
 
   const existing = await User.findOne({ email: normalisedEmail }).select('+passwordHash')

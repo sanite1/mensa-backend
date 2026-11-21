@@ -21,7 +21,9 @@ import type {
   UserRole,
 } from '../interfaces/user.interface'
 
-const BCRYPT_COST = 12
+// Cost 10 is OWASP's minimum and about 4x cheaper in CPU than 12. Hashes
+// made at 12 still verify, the cost is stored inside each hash.
+const BCRYPT_COST = 10
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000 // 1 hour
 
 function toAuthUser(user: UserDocument): AuthUser {
@@ -105,6 +107,18 @@ export const loginService = async (input: LoginInput): Promise<ApiResponse<AuthD
 
   const isValidPassword = await bcrypt.compare(input.password, user.passwordHash)
   if (!isValidPassword) throw new ApiError(401, 'Invalid email or password.')
+
+  // One time upgrade: checking a password costs whatever cost its hash was
+  // made with, so hashes from before the cost change are re-made at the
+  // current cost on the next good login. Best effort, never blocks a login.
+  if (bcrypt.getRounds(user.passwordHash) !== BCRYPT_COST) {
+    try {
+      const passwordHash = await bcrypt.hash(input.password, BCRYPT_COST)
+      await User.updateOne({ _id: user._id }, { $set: { passwordHash } })
+    } catch (err) {
+      logger.warn(`[login] could not upgrade the password hash for ${email}`, err)
+    }
+  }
 
   const b2bOrgId = user.b2bOrgId ? user.b2bOrgId.toString() : null
   const tokens = await issueTokens(String(user._id), user.role, b2bOrgId)

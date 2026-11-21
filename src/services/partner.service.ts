@@ -31,7 +31,9 @@ import type {
 } from '../interfaces/partner.interface'
 import type { OrderDocument } from '../interfaces/order.interface'
 
-const BCRYPT_COST = 12
+// Cost 10 is OWASP's minimum and about 4x cheaper in CPU than 12. Hashes
+// made at 12 still verify, the cost is stored inside each hash.
+const BCRYPT_COST = 10
 const ONBOARDING_TTL_MS = 7 * 24 * 60 * 60 * 1000 // 7 days
 const DEFAULT_COMMISSION_RATE = 10
 const MIN_PAYOUT_KOBO = 500_000 // ₦5,000
