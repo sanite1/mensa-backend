@@ -1,6 +1,5 @@
 // Sendbox service — real API when SENDBOX_API_KEY is set, otherwise stubbed rates (in house rider ₦2,500 for FCT / Lagos, nationwide ₦5,000) so checkout works locally.
 // Stub shipments log a warning so it's clear the real provider isn't being hit.
-import axios from 'axios'
 import { logger } from '../../config/logger'
 
 const BASE_URL = 'https://api.sendbox.co'
@@ -11,15 +10,30 @@ function isConfigured(): boolean {
   return !!process.env.SENDBOX_API_KEY
 }
 
+/** Minimal JSON client with the same { data } result axios gave, so the call
+ *  sites are unchanged. Built in fetch, axios added ~50 ms to every cold start.
+ *  Throws on any non 2xx, like axios did. */
 function client() {
-  return axios.create({
-    baseURL: BASE_URL,
-    headers: {
-      Authorization: `Bearer ${process.env.SENDBOX_API_KEY}`,
-      'Content-Type': 'application/json',
+  return {
+    async post(path: string, body: unknown): Promise<{ data: Record<string, any> }> {
+      const res = await fetch(`${BASE_URL}${path}`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${process.env.SENDBOX_API_KEY}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(15_000),
+      })
+      const data = (await res.json().catch(() => null)) as Record<string, any> | null
+      if (!res.ok) {
+        throw new Error(
+          `Sendbox POST ${path} failed (${res.status}): ${data?.message ?? res.statusText}`,
+        )
+      }
+      return { data: data ?? {} }
     },
-    timeout: 15_000,
-  })
+  }
 }
 
 // ── Public types ─────────────────────────────────────────────────────

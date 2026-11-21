@@ -2,7 +2,6 @@ import 'dotenv/config'
 import express from 'express'
 import cors from 'cors'
 import helmet from 'helmet'
-import morgan from 'morgan'
 import cookieParser from 'cookie-parser'
 import { validateEnv } from './config/validateEnv'
 import { connectDB } from './config/db'
@@ -64,7 +63,6 @@ app.use(
 )
 app.use(express.urlencoded({ extended: true }))
 app.use(cookieParser())
-app.use(morgan('dev'))
 app.use(requestLogger)
 
 // Health

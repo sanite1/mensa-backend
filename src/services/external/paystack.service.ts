@@ -1,21 +1,38 @@
-// Paystack service — env keys asserted at call time, not import, so the app boots without Paystack configured. Auth header is rebuilt per request to dodge dotenv timing.
-import axios from 'axios'
+// Paystack service — env keys asserted at call time, not import, so the app
+// boots without Paystack configured. Uses the built in fetch (axios cost
+// about 50 ms of CPU on every cold start for three simple JSON calls).
 import crypto from 'crypto'
 import { assertEnv } from '../../config/validateEnv'
 
 const REQUIRED_KEYS = ['PAYSTACK_SECRET_KEY'] as const
 
 const BASE_URL = 'https://api.paystack.co'
+const TIMEOUT_MS = 15_000
 
-function client() {
-  return axios.create({
-    baseURL: BASE_URL,
+/** JSON call to Paystack. Throws on any non 2xx, like axios did, with
+ *  Paystack's own message when it sends one. */
+async function paystackRequest<T>(
+  method: 'GET' | 'POST',
+  path: string,
+  body?: unknown,
+): Promise<T> {
+  const res = await fetch(`${BASE_URL}${path}`, {
+    method,
     headers: {
+      // Rebuilt per request so a late loaded env var is still picked up.
       Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}`,
       'Content-Type': 'application/json',
     },
-    timeout: 15_000,
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
   })
+  const json = (await res.json().catch(() => null)) as { message?: string } | null
+  if (!res.ok) {
+    throw new Error(
+      `Paystack ${method} ${path} failed (${res.status}): ${json?.message ?? res.statusText}`,
+    )
+  }
+  return json as T
 }
 
 export interface PaystackInitResult {
@@ -32,6 +49,10 @@ export interface PaystackVerifyResult {
   paidAt?: Date
 }
 
+interface PaystackEnvelope<T> {
+  data: T
+}
+
 export const paystackService = {
   async initializeTransaction(input: {
     email: string
@@ -41,7 +62,9 @@ export const paystackService = {
     metadata?: Record<string, unknown>
   }): Promise<PaystackInitResult> {
     assertEnv([...REQUIRED_KEYS], 'Paystack')
-    const { data } = await client().post('/transaction/initialize', {
+    const { data } = await paystackRequest<
+      PaystackEnvelope<{ authorization_url: string; access_code: string; reference: string }>
+    >('POST', '/transaction/initialize', {
       email: input.email,
       amount: input.amountKobo,
       reference: input.reference,
@@ -50,27 +73,35 @@ export const paystackService = {
       metadata: input.metadata,
     })
     return {
-      authorizationUrl: data.data.authorization_url,
-      accessCode: data.data.access_code,
-      reference: data.data.reference,
+      authorizationUrl: data.authorization_url,
+      accessCode: data.access_code,
+      reference: data.reference,
     }
   },
 
   async verifyTransaction(reference: string): Promise<PaystackVerifyResult> {
     assertEnv([...REQUIRED_KEYS], 'Paystack')
-    const { data } = await client().get(`/transaction/verify/${reference}`)
+    const { data } = await paystackRequest<
+      PaystackEnvelope<{
+        status: string
+        amount: number
+        customer?: { email?: string }
+        reference: string
+        paid_at?: string | null
+      }>
+    >('GET', `/transaction/verify/${encodeURIComponent(reference)}`)
     return {
-      status: data.data.status,
-      amount: data.data.amount,
-      email: data.data.customer?.email,
-      reference: data.data.reference,
-      paidAt: data.data.paid_at ? new Date(data.data.paid_at) : undefined,
+      status: data.status,
+      amount: data.amount,
+      email: data.customer?.email ?? '',
+      reference: data.reference,
+      paidAt: data.paid_at ? new Date(data.paid_at) : undefined,
     }
   },
 
   async refund(transactionId: string, amountKobo?: number): Promise<void> {
     assertEnv([...REQUIRED_KEYS], 'Paystack')
-    await client().post('/refund', {
+    await paystackRequest('POST', '/refund', {
       transaction: transactionId,
       ...(amountKobo !== undefined ? { amount: amountKobo } : {}),
     })
