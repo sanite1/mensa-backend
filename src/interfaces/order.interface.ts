@@ -143,7 +143,8 @@ export interface CheckoutAddressInput {
 export interface ShippingRatesInput {
   lines: CheckoutLineInput[]
   destination: {
-    city: string
+    /** Ignored, delivery is priced by state. Kept optional for older clients. */
+    city?: string
     state: string
     country: string
     postal?: string

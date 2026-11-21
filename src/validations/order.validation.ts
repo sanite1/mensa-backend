@@ -65,7 +65,9 @@ export const validateShippingRates = validate({
       'any.required': 'Order lines are required.',
     }),
     destination: Joi.object({
-      city: Joi.string().trim().min(2).max(80).required(),
+      // Delivery options are priced by state only. City is accepted for older
+      // clients but ignored.
+      city: Joi.string().trim().max(80).allow(''),
       state: Joi.string().trim().min(2).max(80).required().messages({
         'any.required': 'Delivery state is required.',
       }),
