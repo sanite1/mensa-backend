@@ -26,6 +26,7 @@ import {
   reverseCommissionForOrder,
 } from './partner.service'
 import { markLeadCodeRedeemedService, markLeadOrderedService } from './lead.service'
+import { invalidateCustomerListCache } from './admin.service'
 import { formatEtaDays, quoteShippingOptions } from './shipping.service'
 import { logger } from '../config/logger'
 import type {
@@ -58,11 +59,27 @@ interface SnapshottedLine {
   line: Omit<IOrderLine, '_id'>
 }
 
+/** Loads every product in the cart with one query, keyed by id. Lean: the
+ *  callers only read fields and ids. Malformed ids are skipped here and
+ *  rejected by the callers in their usual order. */
+async function loadCartProducts(
+  inputs: CheckoutLineInput[],
+): Promise<Map<string, ProductDocument>> {
+  const ids = [...new Set(inputs.map((i) => i.productId))].filter((id) =>
+    Types.ObjectId.isValid(id),
+  )
+  const products = (await Product.find({
+    _id: { $in: ids },
+  }).lean()) as unknown as ProductDocument[]
+  return new Map(products.map((p) => [String(p._id), p]))
+}
+
 /** Look up each cart line against the catalogue and build the snapshot we
  *  freeze on the order. Validates product/variant existence + active state
  *  + stock availability. */
 async function snapshotLines(inputs: CheckoutLineInput[]): Promise<SnapshottedLine[]> {
   const snapshots: SnapshottedLine[] = []
+  const productsById = await loadCartProducts(inputs)
 
   for (const input of inputs) {
     if (input.qty < 1) {
@@ -71,7 +88,7 @@ async function snapshotLines(inputs: CheckoutLineInput[]): Promise<SnapshottedLi
     if (!Types.ObjectId.isValid(input.productId) || !Types.ObjectId.isValid(input.variantId)) {
       throw new ApiError(422, 'Malformed product or variant id.')
     }
-    const product = (await Product.findById(input.productId)) as ProductDocument | null
+    const product = productsById.get(input.productId) ?? null
     if (!product || !product.isActive) {
       throw new ApiError(404, 'One of the items in your bag is no longer available.')
     }
@@ -173,9 +190,10 @@ async function restoreStockFor(lines: IOrderLine[]): Promise<void> {
  *  which keeps the free delivery threshold consistent across both calls. */
 async function computeSubtotalLenient(lines: CheckoutLineInput[]): Promise<number> {
   let subtotal = 0
+  const productsById = await loadCartProducts(lines)
   for (const line of lines) {
     if (line.qty < 1 || !Types.ObjectId.isValid(line.productId)) continue
-    const product = (await Product.findById(line.productId)) as ProductDocument | null
+    const product = productsById.get(line.productId) ?? null
     if (!product || !product.isActive) continue
     const variant = product.variants.find((v) => String(v._id) === line.variantId)
     if (!variant) continue
@@ -451,6 +469,8 @@ export const markOrderPaidService = async (
 
   await order.save()
   logger.info(`[markOrderPaid] saved order=${reference} as paid. Sending email…`)
+  // A new paying customer, or new spend on an existing one.
+  invalidateCustomerListCache()
 
   // Accrue partner commission (pending until delivery). Best-effort:
   // any failure is logged but never reverts the payment.
@@ -757,15 +777,25 @@ export const adminListOrdersService = async (
   }
 
   const [items, total] = await Promise.all([
+    // Lean, and without the stored Paystack payload (about a third of the
+    // response). The order detail page still returns everything.
     Order.find(filter)
+      .select('-__v -payment.lastWebhookPayload')
       .sort({ createdAt: -1 })
       .skip((page - 1) * pageSize)
-      .limit(pageSize) as unknown as Promise<OrderDocument[]>,
+      .limit(pageSize)
+      .lean(),
     Order.countDocuments(filter),
   ])
 
   return new ApiResponse(200, 'OK.', {
-    items,
+    // Restore what hydration used to add: the id virtual, and the referralCode
+    // default for orders created before that field existed.
+    items: items.map((o) => ({
+      ...o,
+      referralCode: o.referralCode ?? null,
+      id: String(o._id),
+    })) as unknown as OrderDocument[],
     pagination: {
       page,
       pageSize,

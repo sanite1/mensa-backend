@@ -423,13 +423,34 @@ async function buildCustomerList(): Promise<AdminCustomerListItem[]> {
   return items
 }
 
+// The built list is cached per instance for a minute. Search, paging and CSV
+// export (which walks every page) then reuse one scan of orders and users
+// instead of rescanning on every call. Paid orders clear it, see
+// invalidateCustomerListCache. Other instances catch up within the TTL.
+const CUSTOMER_LIST_TTL_MS = 60_000
+let customerListCache: { builtAt: number; items: AdminCustomerListItem[] } | null = null
+
+export function invalidateCustomerListCache(): void {
+  customerListCache = null
+}
+
+async function cachedCustomerList(): Promise<AdminCustomerListItem[]> {
+  if (customerListCache && Date.now() - customerListCache.builtAt < CUSTOMER_LIST_TTL_MS) {
+    return customerListCache.items
+  }
+  const items = await buildCustomerList()
+  customerListCache = { builtAt: Date.now(), items }
+  return items
+}
+
 export const adminListCustomersService = async (
   params: AdminCustomersListParams,
 ): Promise<ApiResponse<AdminCustomersListResult>> => {
   const page = Math.max(1, params.page ?? 1)
   const pageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, params.pageSize ?? DEFAULT_PAGE_SIZE))
 
-  let items = await buildCustomerList()
+  // Filters below return new arrays, the cached list itself is never mutated.
+  let items = await cachedCustomerList()
   if (params.kind === 'account') items = items.filter((c) => c.hasAccount)
   if (params.kind === 'guest') items = items.filter((c) => !c.hasAccount)
 

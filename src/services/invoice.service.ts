@@ -20,6 +20,7 @@ import { reserveVariantStock, restoreVariantStock, type StockItem } from './stoc
 import { sendMail } from './nodemailer/mail.service'
 import { paystackService } from './external/paystack.service'
 import { markLeadOrderedService } from './lead.service'
+import { invalidateCustomerListCache } from './admin.service'
 import { logger } from '../config/logger'
 import type { IOrderLine, OrderDocument } from '../interfaces/order.interface'
 import type {
@@ -417,10 +418,14 @@ export const adminListInvoicesService = async (
   }
 
   const [items, total] = await Promise.all([
+    // Lean, and without the stored Paystack payload. Invoice has no virtuals,
+    // so the shape is otherwise unchanged. The detail endpoint returns it all.
     Invoice.find(filter)
+      .select('-payment.lastWebhookPayload')
       .sort({ createdAt: -1 })
       .skip((page - 1) * pageSize)
-      .limit(pageSize) as unknown as Promise<InvoiceDocument[]>,
+      .limit(pageSize)
+      .lean() as unknown as Promise<InvoiceDocument[]>,
     Invoice.countDocuments(filter),
   ])
 
@@ -742,6 +747,8 @@ export const markInvoicePaidService = async (
     }
   }
   await invoice.save()
+  // A paid invoice can create an order, so the customer list may change.
+  invalidateCustomerListCache()
   logger.info(
     `[markInvoicePaid] ${invoice.invoiceNumber} paid${order ? `, order ${order.orderNumber} created` : ''}`,
   )
