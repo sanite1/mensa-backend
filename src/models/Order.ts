@@ -142,5 +142,7 @@ const OrderSchema = new Schema<IOrder, OrderModel>(
 
 // Quick lookup of "my latest orders" page.
 OrderSchema.index({ userId: 1, createdAt: -1 })
+// Dashboard revenue and reports filter paid orders by payment date.
+OrderSchema.index({ 'payment.status': 1, 'payment.paidAt': -1 })
 
 export const Order = model<IOrder, OrderModel>('Order', OrderSchema)
