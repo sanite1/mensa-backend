@@ -49,8 +49,9 @@ router.get('/sitemap.xml', async (_req, res) => {
     res
       .status(200)
       .set('Content-Type', 'application/xml; charset=utf-8')
-      // Cache at the edge for an hour, the catalogue does not change faster than that.
-      .set('Cache-Control', 'public, max-age=3600')
+      // Cache at the edge for an hour. s-maxage is what Vercel's CDN honours,
+      // plain max-age only ever reached the browser.
+      .set('Cache-Control', 'public, max-age=3600, s-maxage=3600')
       .send(xml)
   } catch (err) {
     logger.error('[sitemap] generation failed', err)

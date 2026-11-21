@@ -121,6 +121,14 @@ function applyComputedSkus(
   })
 }
 
+/** Lean reads skip Mongoose hydration. They also lose the `id` virtual that
+ *  toJSON used to add, and the storefront cart keys on product.id, so it is
+ *  restored here. __v is excluded in the query, matching the old transform. */
+const withId = <T extends { _id: unknown }>(product: T): T & { id: string } => ({
+  ...product,
+  id: String(product._id),
+})
+
 /* ─── Public: list products ────────────────────────────────────────── */
 export const listProductsService = async (
   query: ListProductsQuery,
@@ -132,14 +140,16 @@ export const listProductsService = async (
 
   const [items, total] = await Promise.all([
     Product.find(filter)
+      .select('-__v')
       .sort(sort)
       .skip((page - 1) * pageSize)
-      .limit(pageSize) as unknown as Promise<ProductDocument[]>,
+      .limit(pageSize)
+      .lean(),
     Product.countDocuments(filter),
   ])
 
   return new ApiResponse(200, 'OK.', {
-    items,
+    items: items.map(withId) as unknown as ProductDocument[],
     pagination: {
       page,
       pageSize,
@@ -157,10 +167,10 @@ export const getProductBySlugService = async (
   const filter: FilterQuery<IProduct> = { slug: slug.toLowerCase().trim() }
   if (!opts.includeInactive) filter.isActive = true
 
-  const product = (await Product.findOne(filter)) as ProductDocument | null
+  const product = await Product.findOne(filter).select('-__v').lean()
   if (!product) throw new ApiError(404, 'Product not found.')
 
-  return new ApiResponse(200, 'OK.', { product })
+  return new ApiResponse(200, 'OK.', { product: withId(product) as unknown as ProductDocument })
 }
 
 /* ─── Admin: create product ────────────────────────────────────────── */

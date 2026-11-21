@@ -46,7 +46,8 @@ export const listPublicContentService = async (
     ContentPost.find(filter)
       .sort({ publishedAt: -1, createdAt: -1 })
       .skip((page - 1) * pageSize)
-      .limit(pageSize) as unknown as Promise<ContentPostDocument[]>,
+      .limit(pageSize)
+      .lean() as unknown as Promise<ContentPostDocument[]>,
     ContentPost.countDocuments(filter),
   ])
 
@@ -68,7 +69,7 @@ export const getPublicContentBySlugService = async (
   const post = (await ContentPost.findOne({
     slug: slug.toLowerCase(),
     status: 'published',
-  })) as ContentPostDocument | null
+  }).lean()) as ContentPostDocument | null
   if (!post) throw new ApiError(404, 'Post not found.')
   return new ApiResponse(200, 'OK.', { post })
 }
