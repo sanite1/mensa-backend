@@ -44,7 +44,7 @@ interface SeedSpec {
 const PANTS_TRUST_LINES: ProductTrustLineInput[] = [
   { icon: 'truck', text: 'Ships nationwide in 2 to 5 days.' },
   { icon: 'shield', text: '30 day comfort guarantee. Wear them once, return for a refund.' },
-  { icon: 'leaf', text: 'Each pair lasts 5 years. Replaces 250+ disposables.' },
+  { icon: 'leaf', text: 'Each pair lasts 5 years. Replaces 300+ disposables.' },
 ]
 
 const PADS_TRUST_LINES: ProductTrustLineInput[] = [
